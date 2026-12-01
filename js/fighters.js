@@ -2,7 +2,14 @@
    Used by the mastery page, the home's top 10 and the account page. An unknown key shows as itself.
    Icons: Max_Hamm's stock icons as SSBU Arena serves them (https://www.ssbuarena.com/fighters/<key>/<costume>.webp, 64 px,
    and <costume>@2x.webp, 128 px), loaded from there: no image is kept in this repository. Credited under every table that
-   shows them (OSU_ICON_CREDIT). A key without an icon, or an image that fails to load, shows the name's initial. */
+   shows them (OSU_ICON_CREDIT). A key without an icon, or an image that fails to load, shows the name's initial.
+   Sprite sheet (OSU_CONFIG.FIGHTER_SPRITES, default on): every icon is a cell of ONE file, SSBU Arena's
+   sprite-64-<hash>.webp (sprite-128-<hash>.webp on high-DPI screens), drawn as a CSS background: a page of icons is one
+   request instead of one per fighter (ssbuarena.com's host counts each one). The sheet's files and its order of keys
+   are copied below from SSBU Arena's public/fighters/sprites.json (its "default" sheet: every fighter's first costume,
+   sorted keys, SPRITE.cols per row); its files never change under their names, and SSBU Arena keeps old ones, so a new
+   icon set there only needs this copy updated. If the sheet fails to load, every icon becomes the initial.
+   FIGHTER_SPRITES: false = one file per icon, as before. */
 (function () {
   "use strict";
   var N = {
@@ -84,6 +91,60 @@
   var ICON_KEY = { popo: "ice_climber", nana: "ice_climber", ptrainer_low: "ptrainer", element: "eflame", eflame_first: "eflame",
     eflame_only: "eflame", elight_first: "elight", elight_only: "elight" };
   var COSTUME = { ridley: 5 };
+  var SPRITE = {
+    base: "https://www.ssbuarena.com/fighters/",
+    file1x: "sprite-64-bd1f4da207a26fe2.webp",
+    file2x: "sprite-128-b4780be031935da8.webp",
+    cols: 10,
+    rows: 10,
+    keys: ("bayonetta brave buddy captain chrom cloud daisy dedede demon diddy dolly donkey duckhunt edge eflame elight falco " +
+      "fox gamewatch ganon gaogaen gekkouga ice_climber ike inkling jack kamui ken kirby koopa koopajr krool link littlemac " +
+      "lucario lucas lucina luigi mario mariod marth master metaknight mewtwo mii miifighter miigunner miiswordsman murabito " +
+      "nana ness packun pacman palutena peach pfushigisou pichu pickel pikachu pikmin pit pitb plizardon ptrainer purin " +
+      "pzenigame reflet richter ridley robot rockman rosetta roy ryu samus samusd sheik shizue shulk simon snake sonic " +
+      "szerosuit tantan toonlink trail wario wiifit wolf yoshi younglink zelda").split(" ")
+  };
+  var cfg = window.OSU_CONFIG || {};
+  var spritesOn = cfg.FIGHTER_SPRITES !== false;
+  /* The sheet for this screen (the 128 px one from 1.5 dppx), its cell for a key: {url, x%, y%, w%, h%} or null. */
+  function spriteOf(k) {
+    var i = SPRITE.keys.indexOf(k);
+    if (!spritesOn || i < 0) return null;
+    var hi = window.matchMedia && window.matchMedia("(min-resolution: 1.5dppx), (-webkit-min-device-pixel-ratio: 1.5)").matches;
+    var col = i % SPRITE.cols, row = Math.floor(i / SPRITE.cols);
+    return {
+      url: SPRITE.base + (hi ? SPRITE.file2x : SPRITE.file1x),
+      x: SPRITE.cols > 1 ? col * 100 / (SPRITE.cols - 1) : 0,
+      y: SPRITE.rows > 1 ? row * 100 / (SPRITE.rows - 1) : 0,
+      w: SPRITE.cols * 100,
+      h: SPRITE.rows * 100
+    };
+  }
+  window.OSU_FIGHTER_SPRITE = function (key) {
+    key = window.OSU_FIGHTER_KEY(key) || "";
+    var k = has(ICON_KEY, key) ? ICON_KEY[key] : key;
+    return ICONS.indexOf(k) < 0 ? null : spriteOf(k);
+  };
+  window.OSU_FIGHTER_SPRITE_DATA = SPRITE;   /* (tests: the index math) */
+  /* One check per sheet that it loads (a CSS background has no error event): the same file the elements draw, so the
+     browser answers it from the request already made. A failed sheet turns every icon drawn from it into the initial. */
+  var sheetState = {};   /* url -> "loading" | "ok" | "failed" */
+  function checkSheet(url) {
+    if (sheetState[url]) return;
+    sheetState[url] = "loading";
+    var probe = new Image();
+    probe.referrerPolicy = "no-referrer";
+    probe.onload = function () { sheetState[url] = "ok"; };
+    probe.onerror = function () {
+      sheetState[url] = "failed";
+      var els = document.querySelectorAll(".ficon-sprite");
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el.getAttribute("data-sheet") === url && el.parentNode && el._osuInitial) el.parentNode.replaceChild(el._osuInitial(), el);
+      }
+    };
+    probe.src = url;
+  }
   /* {src, src2x} of a fighter key, or null. */
   window.OSU_FIGHTER_ICON = function (key) {
     key = window.OSU_FIGHTER_KEY(key) || "";
@@ -105,6 +166,24 @@
       return s;
     }
     if (!icon) return initial();
+    var sp = window.OSU_FIGHTER_SPRITE(key);
+    if (sp && sheetState[sp.url] === "failed") return initial();
+    if (sp) {
+      var s = document.createElement("span");
+      s.className = "ficon ficon-sprite";
+      s.title = name;
+      s.setAttribute("role", "img");
+      s.setAttribute("aria-label", name);
+      s.setAttribute("data-sheet", sp.url);
+      if (px !== 28) s.style.width = s.style.height = px + "px";   /* (28: the stylesheets' sizes apply, as for the img) */
+      s.style.backgroundRepeat = "no-repeat";
+      s.style.backgroundImage = 'url("' + sp.url + '")';
+      s.style.backgroundSize = sp.w + "% " + sp.h + "%";
+      s.style.backgroundPosition = sp.x + "% " + sp.y + "%";
+      s._osuInitial = initial;
+      checkSheet(sp.url);
+      return s;
+    }
     var img = document.createElement("img");
     img.className = "ficon";
     img.alt = name; img.title = name;

@@ -10,5 +10,8 @@ window.OSU_CONFIG = {
   // then read live first. Empty: the lobbies serve plain HTTP only (an HTTPS page may not read it), so the page reads the
   // snapshot (the `data` branch, every ~2.5 minutes), which has the same per-region counts.
   LOBBY_HTTPS: {},
-  DATA_BASE: "https://raw.githubusercontent.com/Denkishi/opensmash-site/data/"
+  DATA_BASE: "https://raw.githubusercontent.com/Denkishi/opensmash-site/data/",
+  // Fighter icons from SSBU Arena's one sprite sheet (js/fighters.js): one request a page instead of one per icon.
+  // false = one file per icon, as before.
+  FIGHTER_SPRITES: true
 };
